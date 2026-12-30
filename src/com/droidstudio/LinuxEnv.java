@@ -45,7 +45,7 @@ public final class LinuxEnv {
     public static File debugKey(Context ctx) { return new File(root(ctx), "debug.jks"); }
     public static File nativeDir(Context ctx) { return new File(ctx.getApplicationInfo().nativeLibraryDir); }
 
-    /** Extract bundled toolchain on first launch. Idempotent. */
+    /** Extract bundled toolchain on first launch. Idempotent, cross-process safe. */
     public static synchronized boolean install(Context ctx, Log log) {
         File r = root(ctx);
         File marker = new File(r, ".installed-v3");
@@ -53,8 +53,15 @@ public final class LinuxEnv {
                 && new File(jars(ctx), "ecj.jar").exists()
                 && new File(lib(ctx), "libprotobuf.so").exists()) return true;
 
+        FileOutputStream lockFos = null;
+        java.nio.channels.FileLock lock = null;
         try {
             r.mkdirs();
+            lockFos = new FileOutputStream(new File(r, ".install.lock"));
+            lock = lockFos.getChannel().lock();
+            if (marker.exists() && androidJar(ctx).exists() && aapt2(ctx).exists()
+                    && new File(jars(ctx), "ecj.jar").exists()
+                    && new File(lib(ctx), "libprotobuf.so").exists()) return true;
             bin(ctx).mkdirs();
             lib(ctx).mkdirs();
             jars(ctx).mkdirs();
@@ -100,6 +107,9 @@ public final class LinuxEnv {
         } catch (Exception e) {
             log.line("toolchain install failed: " + e.getMessage());
             return false;
+        } finally {
+            if (lock != null) try { lock.release(); } catch (Exception ignored) {}
+            if (lockFos != null) try { lockFos.close(); } catch (Exception ignored) {}
         }
     }
 
