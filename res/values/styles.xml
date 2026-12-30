@@ -1,0 +1,8 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/vscode_editor_bg</item>
+        <item name="android:statusBarColor">@color/vscode_status_bar_bg</item>
+        <item name="android:navigationBarColor">@color/vscode_editor_bg</item>
+        <item name="android:textColor">@color/vscode_editor_fg</item>
+    </style>
+</resources>

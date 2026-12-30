@@ -1,0 +1,59 @@
+<resources>
+    <!-- VS Code Dark Theme Colors -->
+    <color name="vscode_editor_bg">#1E1E1E</color>
+    <color name="vscode_sidebar_bg">#252526</color>
+    <color name="vscode_activity_bar_bg">#333333</color>
+    <color name="vscode_status_bar_bg">#007ACC</color>
+    <color name="vscode_title_bar_bg">#3C3C3C</color>
+    <color name="vscode_panel_bg">#1E1E1E</color>
+    <color name="vscode_editor_fg">#D4D4D4</color>
+    <color name="vscode_sidebar_fg">#CCCCCC</color>
+    <color name="vscode_inactive_fg">#858585</color>
+    <color name="vscode_accent_blue">#007ACC</color>
+    <color name="vscode_accent_blue_hover">#1A8CFF</color>
+    <color name="vscode_border">#3C3C3C</color>
+    <color name="vscode_tab_inactive_bg">#2D2D2D</color>
+    <color name="vscode_tab_active_bg">#1E1E1E</color>
+    <color name="vscode_tab_border">#3C3C3C</color>
+    <color name="vscode_selection_bg">#264F78</color>
+    <color name="vscode_line_number_fg">#858585</color>
+    <color name="vscode_gutter_bg">#252526</color>
+    <color name="vscode_scrollbar_bg">#252526</color>
+    <color name="vscode_scrollbar_handle">#424242</color>
+    <color name="vscode_scrollbar_handle_hover">#6A6A6A</color>
+    <color name="vscode_context_menu_bg">#2D2D2D</color>
+    <color name="vscode_context_menu_fg">#CCCCCC</color>
+    <color name="vscode_context_menu_hover">#094771</color>
+    <color name="vscode_error_red">#F44747</color>
+    <color name="vscode_warning_orange">#CCA700</color>
+    <color name="vscode_success_green">#4EC9B0</color>
+    <color name="vscode_info_blue">#9CDCFE</color>
+
+    <!-- Syntax Highlighting Colors -->
+    <color name="syntax_keyword">#C586C0</color>      <!-- purple -->
+    <color name="syntax_type">#4EC9B0</color>         <!-- teal -->
+    <color name="syntax_string">#CE9178</color>       <!-- orange-brown -->
+    <color name="syntax_number">#B5CEA8</color>       <!-- light green -->
+    <color name="syntax_comment">#6A9955</color>      <!-- green -->
+    <color name="syntax_operator">#D4D4D4</color>     <!-- default -->
+    <color name="syntax_function">#DCDCAA</color>     <!-- yellow -->
+    <color name="syntax_class">#4EC9B0</color>        <!-- teal -->
+    <color name="syntax_variable">#9CDCFE</color>     <!-- light blue -->
+    <color name="syntax_constant">#4FC1FF</color>     <!-- cyan -->
+    <color name="syntax_annotation">#D4D4D4</color>   <!-- gray -->
+    <color name="syntax_punctuation">#D4D4D4</color>  <!-- default -->
+    <color name="syntax_tag">#569CD6</color>          <!-- blue -->
+    <color name="syntax_attribute">#9CDCFE</color>    <!-- light blue -->
+    <color name="syntax_attribute_value">#CE9178</color> <!-- orange-brown -->
+    <color name="syntax_bracket">#D4D4D4</color>      <!-- default -->
+    <color name="syntax_regex">#D16969</color>        <!-- red -->
+    <color name="syntax_doc_comment">#6A9955</color>  <!-- green -->
+
+    <!-- App specific -->
+    <color name="colorPrimary">#007ACC</color>
+    <color name="colorPrimaryDark">#005A9E</color>
+    <color name="colorAccent">#007ACC</color>
+    <color name="vscode_tab_active_fg">#DCDCAA</color>
+    <color name="vscode_tab_inactive_fg">#858585</color>
+    <color name="white">#FFFFFF</color>
+</resources>

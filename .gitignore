@@ -1,0 +1,10 @@
+build/
+*.apk
+*.idsig
+.DS_Store
+*.iml
+.idea/
+.gradle/
+local.properties
+keystore/
+libs/

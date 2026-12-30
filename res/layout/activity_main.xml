@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/vscode_editor_bg">
+
+    <!-- Top row: title + status -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="@color/vscode_status_bar_bg"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/tv_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="DroidStudio"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:gravity="center_vertical" />
+
+        <TextView
+            android:id="@+id/tv_status_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="2"
+            android:text="Ready"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:gravity="center_vertical|end" />
+    </LinearLayout>
+
+    <!-- Tab bar -->
+    <LinearLayout
+        android:id="@+id/tab_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="@color/vscode_tab_inactive_bg"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/tab_code"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Code"
+            android:textColor="@color/vscode_tab_active_fg"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:padding="6dp"
+            android:background="@color/vscode_tab_active_bg" />
+
+        <TextView
+            android:id="@+id/tab_preview"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Preview"
+            android:textColor="@color/vscode_tab_inactive_fg"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:padding="6dp"
+            android:background="@color/vscode_tab_inactive_bg" />
+    </LinearLayout>
+
+    <!-- Main horizontal: sidebar + editor/preview -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <!-- Sidebar: file explorer -->
+        <ScrollView
+            android:id="@+id/sidebar_scroll"
+            android:layout_width="200dp"
+            android:layout_height="match_parent"
+            android:background="@color/vscode_sidebar_bg">
+
+            <LinearLayout
+                android:id="@+id/sidebar_root"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <!-- Content: editor or preview -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <!-- Editor with line numbers -->
+            <ScrollView
+                android:id="@+id/editor_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/vscode_editor_bg"
+                android:scrollbars="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/code_editor"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:textColor="@color/vscode_editor_fg"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:padding="8dp"
+                        android:gravity="top"
+                        android:inputType="textMultiLine"
+                        android:imeOptions="flagNoExtractUi" />
+
+                    <TextView
+                        android:id="@+id/line_numbers"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:minWidth="48dp"
+                        android:background="@color/vscode_gutter_bg"
+                        android:textColor="@color/vscode_line_number_fg"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:padding="8dp"
+                        android:gravity="top|end" />
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- Live preview -->
+            <WebView
+                android:id="@+id/preview_webview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone"
+                android:background="#FFFFFF" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Output panel -->
+    <ScrollView
+        android:id="@+id/output_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:background="@color/vscode_panel_bg">
+
+        <TextView
+            android:id="@+id/tv_output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/vscode_info_blue"
+            android:textSize="12sp"
+            android:fontFamily="monospace"
+            android:padding="4dp" />
+    </ScrollView>
+
+    <!-- Action buttons -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:padding="6dp">
+
+        <Button
+            android:id="@+id/btn_open_project"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Open Project" />
+
+        <Button
+            android:id="@+id/btn_save"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Save" />
+
+        <Button
+            android:id="@+id/btn_quick_build"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Build APK" />
+    </LinearLayout>
+
+</LinearLayout>
