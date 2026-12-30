@@ -11,9 +11,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.webkit.WebView;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -29,10 +31,29 @@ import java.util.Set;
 
 /**
  * DroidStudio - VS Code-inspired mobile Android IDE with an embedded Linux
- * build environment. No Termux, root, or PC required: aapt2, busybox, Eclipse
- * Java Compiler, D8 and apksigner are bundled inside the APK.
+ * build environment and an AI assistant that can generate/fix project files.
  */
 public class MainActivity extends Activity {
+
+    private static final int MODE_CODE = 0;
+    private static final int MODE_PREVIEW = 1;
+    private static final int MODE_TERMINAL = 2;
+    private static final int MODE_AI = 3;
+
+    private static final String AI_SYSTEM_PROMPT =
+            "You are DroidStudio AI, an expert Android developer inside a mobile IDE.\n" +
+            "The on-device build pipeline is: aapt2 compile/link (Android API 33, minSdk 24, targetSdk 33) " +
+            "-> Eclipse Java Compiler (Java 8 source/target) -> D8 -> apksigner.\n" +
+            "Constraints: NO Gradle, NO Kotlin, NO AndroidX, NO external libraries, NO Maven. " +
+            "Only android.jar platform APIs and your project's own files.\n" +
+            "When editing the project, output COMPLETE file contents in fenced blocks like this:\n" +
+            "```file:src/com/example/myapp/MainActivity.java\n" +
+            "// entire file content\n" +
+            "```\n" +
+            "Use paths relative to the project root. Include AndroidManifest.xml, res/layout/*.xml, " +
+            "res/values/strings.xml and src/<package>/*.java as required. Reference resources via your " +
+            "manifest's own package R class. Keep code minimal, self-contained, and compilable. " +
+            "Explain briefly outside the code blocks.";
 
     // Views
     private TextView tvStatusBar;
@@ -41,11 +62,27 @@ public class MainActivity extends Activity {
     private TextView tabCode;
     private TextView tabPreview;
     private TextView tabTerminal;
+    private TextView tabAi;
     private LinearLayout terminalPanel;
     private EditText etTerminal;
     private Button btnTermRun;
     private TextView tvTerminal;
     private ScrollView terminalScroll;
+    private LinearLayout aiPanel;
+    private LinearLayout aiSettingsBox;
+    private Button btnAiSettings;
+    private Spinner spAiProvider;
+    private EditText etAiKey;
+    private EditText etAiUrl;
+    private EditText etAiModel;
+    private EditText etAiPrompt;
+    private TextView tvAiChat;
+    private ScrollView aiScroll;
+    private Button btnAiSend;
+    private Button btnAiGenerate;
+    private Button btnAiFix;
+    private Button btnAiClear;
+    private CheckBox cbAiAutoBuild;
     private ScrollView editorScroll;
     private EditText codeEditor;
     private TextView lineNumbers;
@@ -59,10 +96,11 @@ public class MainActivity extends Activity {
     private String PROJECTS_ROOT;
     private File currentProject = null;
     private File currentFile = null;
-    private boolean tabCodeActive = true;
+    private int activeMode = MODE_CODE;
     private String language = "java";
+    private boolean aiBusy = false;
     private final Set<String> collapsedDirs = new HashSet<String>();
-    private final Handler pollHandler = new Handler();
+    private final Handler uiHandler = new Handler();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -77,11 +115,27 @@ public class MainActivity extends Activity {
         tabCode = findViewById(R.id.tab_code);
         tabPreview = findViewById(R.id.tab_preview);
         tabTerminal = findViewById(R.id.tab_terminal);
+        tabAi = findViewById(R.id.tab_ai);
         terminalPanel = findViewById(R.id.terminal_panel);
         etTerminal = findViewById(R.id.et_terminal);
         btnTermRun = findViewById(R.id.btn_term_run);
         tvTerminal = findViewById(R.id.tv_terminal);
         terminalScroll = findViewById(R.id.terminal_scroll);
+        aiPanel = findViewById(R.id.ai_panel);
+        aiSettingsBox = findViewById(R.id.ai_settings_box);
+        btnAiSettings = findViewById(R.id.btn_ai_settings);
+        spAiProvider = findViewById(R.id.sp_ai_provider);
+        etAiKey = findViewById(R.id.et_ai_key);
+        etAiUrl = findViewById(R.id.et_ai_url);
+        etAiModel = findViewById(R.id.et_ai_model);
+        etAiPrompt = findViewById(R.id.et_ai_prompt);
+        tvAiChat = findViewById(R.id.tv_ai_chat);
+        aiScroll = findViewById(R.id.ai_scroll);
+        btnAiSend = findViewById(R.id.btn_ai_send);
+        btnAiGenerate = findViewById(R.id.btn_ai_generate);
+        btnAiFix = findViewById(R.id.btn_ai_fix);
+        btnAiClear = findViewById(R.id.btn_ai_clear);
+        cbAiAutoBuild = findViewById(R.id.cb_ai_autobuild);
         editorScroll = findViewById(R.id.editor_scroll);
         codeEditor = findViewById(R.id.code_editor);
         lineNumbers = findViewById(R.id.line_numbers);
@@ -102,6 +156,7 @@ public class MainActivity extends Activity {
         tabCode.setTextSize(14f);
         tabPreview.setTextSize(14f);
         tabTerminal.setTextSize(14f);
+        tabAi.setTextSize(14f);
         btnQuickBuild.setText("Build APK");
         btnOpenProject.setText("Projects");
         btnSave.setText("Save");
@@ -120,13 +175,16 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { installLastApk(); }
         });
         tabCode.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { switchTab(true, false); }
+            @Override public void onClick(View v) { switchTab(MODE_CODE); }
         });
         tabPreview.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { switchTab(false, false); }
+            @Override public void onClick(View v) { switchTab(MODE_PREVIEW); }
         });
         tabTerminal.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { switchTab(true, true); }
+            @Override public void onClick(View v) { switchTab(MODE_TERMINAL); }
+        });
+        tabAi.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchTab(MODE_AI); }
         });
         btnTermRun.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { runTerminalCommand(); }
@@ -138,17 +196,67 @@ public class MainActivity extends Activity {
             }
         });
 
+        // AI assistant wiring
+        loadAiSettings();
+        btnAiSettings.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean show = aiSettingsBox.getVisibility() != View.VISIBLE;
+                aiSettingsBox.setVisibility(show ? View.VISIBLE : View.GONE);
+                btnAiSettings.setText(show ? "Hide Key" : "API Key");
+            }
+        });
+        findViewById(R.id.btn_ai_save).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                saveAiSettings();
+                aiSettingsBox.setVisibility(View.GONE);
+                btnAiSettings.setText("API Key");
+            }
+        });
+        spAiProvider.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                if (etAiUrl.getText().toString().trim().isEmpty()) {
+                    etAiUrl.setHint(AiHelper.defaultUrl(pos));
+                }
+                if (etAiModel.getText().toString().trim().isEmpty()) {
+                    etAiModel.setHint(AiHelper.defaultModel(pos));
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        btnAiSend.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { askAi("chat"); }
+        });
+        btnAiGenerate.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { askAi("generate"); }
+        });
+        btnAiFix.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { askAi("fix"); }
+        });
+        btnAiClear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { tvAiChat.setText(""); }
+        });
+        etAiPrompt.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                askAi("chat");
+                return true;
+            }
+        });
+        appendAi("DroidStudio AI ready.\n" +
+                "1) Tap API Key, pick a provider (OpenAI / Gemini / OpenRouter / Groq), paste your key and tap Save Key.\n" +
+                "2) Describe an app and tap Generate App, or tap Fix Error after a failed build.\n" +
+                "AI writes files into your project; with Auto-build on, it builds the APK automatically.\n\n");
+
         codeEditor.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
             @Override public void onTextChanged(CharSequence s, int st, int b, int a) {
                 updateLineNumbers();
-                updateLivePreview();
+                if (activeMode == MODE_PREVIEW) updateLivePreview();
             }
             @Override public void afterTextChanged(android.text.Editable e) {}
         });
 
-        switchTab(true, false);
-        logOutput("DroidStudio v1.1 - embedded Linux build environment starting...");
+        switchTab(MODE_CODE);
+        logOutput("DroidStudio v1.2 - embedded Linux toolchain + AI assistant starting...");
         updateStatus("Installing Linux toolchain...");
 
         new Thread(new Runnable() {
@@ -173,35 +281,210 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /* ---------- AI settings & chat ---------- */
+
+    private void loadAiSettings() {
+        spAiProvider.setSelection(AiHelper.getProvider(this));
+        etAiKey.setText(AiHelper.getKey(this));
+        etAiUrl.setText(AiHelper.getBaseUrl(this));
+        etAiModel.setText(AiHelper.getModel(this));
+        int p = spAiProvider.getSelectedItemPosition();
+        etAiUrl.setHint(AiHelper.defaultUrl(p));
+        etAiModel.setHint(AiHelper.defaultModel(p));
+        boolean needsKey = AiHelper.getKey(this).isEmpty();
+        aiSettingsBox.setVisibility(needsKey ? View.VISIBLE : View.GONE);
+        btnAiSettings.setText(needsKey ? "Hide Key" : "API Key");
+    }
+
+    private void saveAiSettings() {
+        int p = spAiProvider.getSelectedItemPosition();
+        AiHelper.saveSettings(this, p,
+                etAiKey.getText().toString(),
+                etAiUrl.getText().toString(),
+                etAiModel.getText().toString());
+        updateStatus(AiHelper.getKey(this).isEmpty()
+                ? "AI key cleared" : "AI key saved (" + AiHelper.defaultModel(p) + ")");
+        Toast.makeText(this, "AI settings saved privately on this device", Toast.LENGTH_SHORT).show();
+    }
+
+    private void appendAi(final String text) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                tvAiChat.append(text);
+                aiScroll.post(new Runnable() {
+                    @Override public void run() { aiScroll.fullScroll(ScrollView.FOCUS_DOWN); }
+                });
+            }
+        });
+    }
+
+    private void setAiBusy(final boolean busy) {
+        aiBusy = busy;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                btnAiSend.setEnabled(!busy);
+                btnAiGenerate.setEnabled(!busy);
+                btnAiFix.setEnabled(!busy);
+            }
+        });
+    }
+
+    private void askAi(final String action) {
+        if (aiBusy) return;
+        saveCurrentFile();
+        if (currentProject == null) {
+            Toast.makeText(this, "Open a project first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String typed = etAiPrompt.getText().toString().trim();
+        String userPrompt;
+        if ("fix".equals(action)) {
+            userPrompt = "Fix the build error in this project and output complete corrected file blocks.\n\n" +
+                    "BUILD LOG:\n" + tail(readFile(new File(getFilesDir(), "build.log")), 4500) +
+                    "\n\nPROJECT CONTEXT:\n" + projectContext();
+            etAiPrompt.setText("");
+        } else if ("generate".equals(action)) {
+            String desc = typed.isEmpty()
+                    ? "Create a complete, polished Android app: a simple calculator with a display and number/operator buttons."
+                    : typed;
+            userPrompt = "Create a COMPLETE working Android application for this request:\n" + desc +
+                    "\n\nOutput ALL files needed to build it (AndroidManifest.xml, res/values/strings.xml, " +
+                    "res/layout/*.xml, src/<package>/*.java) as complete ```file:... blocks. " +
+                    "Replace/remove the old sample files as needed.\n\nCURRENT PROJECT:\n" + projectContext();
+            etAiPrompt.setText("");
+        } else {
+            if (typed.isEmpty()) {
+                Toast.makeText(this, "Type a message for AI", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            userPrompt = typed + "\n\nPROJECT CONTEXT:\n" + projectContext();
+            etAiPrompt.setText("");
+        }
+
+        final int provider = spAiProvider.getSelectedItemPosition();
+        final String key = etAiKey.getText().toString();
+        final String url = etAiUrl.getText().toString();
+        final String model = etAiModel.getText().toString();
+        final String finalPrompt = userPrompt;
+
+        appendAi("\n> " + ("generate".equals(action) ? "[Generate App] " : ("fix".equals(action) ? "[Fix Error] " : ""))
+                + (typed.isEmpty() ? "(using project context)" : typed) + "\n");
+        setAiBusy(true);
+        updateStatus("AI thinking...");
+
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    final String reply = AiHelper.callApi(provider, url, key, model, AI_SYSTEM_PROMPT, finalPrompt);
+                    appendAi(reply + "\n");
+                    final List<String> files = AiHelper.applyFiles(currentProject, reply);
+                    uiHandler.post(new Runnable() {
+                        @Override public void run() {
+                            if (!files.isEmpty()) {
+                                refreshSidebar();
+                                logOutput("AI wrote " + files.size() + " file(s): " + files);
+                                appendAi("\n[Applied " + files.size() + " file(s) to " + currentProject.getName() + "]\n");
+                                if (cbAiAutoBuild.isChecked()) {
+                                    Toast.makeText(MainActivity.this,
+                                            "AI updated " + files.size() + " file(s) - building APK...",
+                                            Toast.LENGTH_SHORT).show();
+                                    switchTab(MODE_CODE);
+                                    buildAPK();
+                                } else {
+                                    Toast.makeText(MainActivity.this,
+                                            "AI updated " + files.size() + " file(s) - tap Build APK",
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            } else {
+                                updateStatus("AI replied");
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    appendAi("\n[AI error] " + (e.getMessage() == null ? e.toString() : e.getMessage()) + "\n");
+                    uiHandler.post(new Runnable() {
+                        @Override public void run() {
+                            updateStatus("AI error");
+                            Toast.makeText(MainActivity.this, "AI error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } finally {
+                    setAiBusy(false);
+                }
+            }
+        }).start();
+    }
+
+    private String projectContext() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Project: ").append(currentProject.getName()).append("\nFiles:\n");
+        listRelative(currentProject, "", sb, 0);
+        if (currentFile != null && currentFile.isFile()) {
+            sb.append("\nCurrent file: ").append(relativePath(currentFile))
+                    .append("\n```\n").append(tail(readFile(currentFile), 9000)).append("\n```\n");
+        }
+        return tail(sb.toString(), 11000);
+    }
+
+    private void listRelative(File dir, String prefix, StringBuilder sb, int depth) {
+        if (depth > 5) return;
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        Arrays.sort(fs);
+        for (File f : fs) {
+            String name = f.getName();
+            if (f.isHidden() || name.equals("build") || name.equals(".git") || name.equals("libs")) continue;
+            sb.append(prefix).append(name).append(f.isDirectory() ? "/" : "").append('\n');
+            if (f.isDirectory()) listRelative(f, prefix + name + "/", sb, depth + 1);
+        }
+    }
+
+    private String relativePath(File f) {
+        String base = currentProject.getAbsolutePath() + File.separator;
+        String path = f.getAbsolutePath();
+        return path.startsWith(base) ? path.substring(base.length()) : path;
+    }
+
+    private String tail(String s, int max) {
+        if (s == null) return "";
+        if (s.length() <= max) return s;
+        return "[...truncated...]\n" + s.substring(s.length() - max);
+    }
+
     /* ---------- UI tabs ---------- */
 
-    private void switchTab(boolean codeTab) { switchTab(codeTab, false); }
-
-    private void switchTab(boolean codeTab, boolean terminal) {
-        tabCodeActive = codeTab;
+    private void switchTab(int mode) {
+        activeMode = mode;
         int activeFg = 0xFFDCDCAA, inactiveFg = 0xFF858585;
         int activeBg = 0xFF2D2D2D, inactiveBg = 0xFF252526;
 
-        tabCode.setTextColor(terminal || !codeTab ? inactiveFg : activeFg);
-        tabPreview.setTextColor(terminal || codeTab ? inactiveFg : activeFg);
-        tabTerminal.setTextColor(terminal ? activeFg : inactiveFg);
-        tabCode.setBackgroundColor(terminal || !codeTab ? inactiveBg : activeBg);
-        tabPreview.setBackgroundColor(terminal || codeTab ? inactiveBg : activeBg);
-        tabTerminal.setBackgroundColor(terminal ? activeBg : inactiveBg);
+        tabCode.setTextColor(mode == MODE_CODE ? activeFg : inactiveFg);
+        tabPreview.setTextColor(mode == MODE_PREVIEW ? activeFg : inactiveFg);
+        tabTerminal.setTextColor(mode == MODE_TERMINAL ? activeFg : inactiveFg);
+        tabAi.setTextColor(mode == MODE_AI ? activeFg : inactiveFg);
+        tabCode.setBackgroundColor(mode == MODE_CODE ? activeBg : inactiveBg);
+        tabPreview.setBackgroundColor(mode == MODE_PREVIEW ? activeBg : inactiveBg);
+        tabTerminal.setBackgroundColor(mode == MODE_TERMINAL ? activeBg : inactiveBg);
+        tabAi.setBackgroundColor(mode == MODE_AI ? activeBg : inactiveBg);
 
-        editorScroll.setVisibility(!terminal && codeTab ? View.VISIBLE : View.GONE);
-        previewWebView.setVisibility(!terminal && !codeTab ? View.VISIBLE : View.GONE);
-        terminalPanel.setVisibility(terminal ? View.VISIBLE : View.GONE);
+        editorScroll.setVisibility(mode == MODE_CODE ? View.VISIBLE : View.GONE);
+        previewWebView.setVisibility(mode == MODE_PREVIEW ? View.VISIBLE : View.GONE);
+        terminalPanel.setVisibility(mode == MODE_TERMINAL ? View.VISIBLE : View.GONE);
+        aiPanel.setVisibility(mode == MODE_AI ? View.VISIBLE : View.GONE);
 
-        if (terminal) {
+        if (mode == MODE_TERMINAL) {
             if (tvTerminal.getText().length() == 0) {
                 tvTerminal.append("DroidStudio Linux Terminal (busybox + Android build tools)\n");
                 tvTerminal.append("Type 'help' for commands, 'build' to compile the current project.\n\n");
             }
-        } else if (codeTab) {
+        } else if (mode == MODE_CODE) {
             updateLineNumbers();
-        } else {
+        } else if (mode == MODE_PREVIEW) {
             updateLivePreview();
+        } else if (mode == MODE_AI) {
+            aiScroll.post(new Runnable() {
+                @Override public void run() { aiScroll.fullScroll(ScrollView.FOCUS_DOWN); }
+            });
         }
     }
 
@@ -311,7 +594,7 @@ public class MainActivity extends Activity {
         codeEditor.setText(SyntaxHighlighter.highlight(content, f.getName()));
         updateLineNumbers();
         updateStatus(f.getName() + "  •  " + language);
-        switchTab(true, false);
+        switchTab(MODE_CODE);
         refreshSidebar();
         logOutput("Opened: " + f.getAbsolutePath());
     }
@@ -531,7 +814,6 @@ public class MainActivity extends Activity {
         logOutput("Opened project: " + projDir.getAbsolutePath());
     }
 
-    /** Legacy shell build script for reference / terminal use. */
     private void ensureBuildScript(File projDir) {
         File buildSh = new File(projDir, "build.sh");
         if (buildSh.exists()) return;
@@ -586,7 +868,7 @@ public class MainActivity extends Activity {
 
     private void pollLog(final File log, final String success, final String failure, final boolean isBuild) {
         final int[] lastPos = {0};
-        pollHandler.postDelayed(new Runnable() {
+        uiHandler.postDelayed(new Runnable() {
             @Override public void run() {
                 String text = "";
                 try {
@@ -619,7 +901,7 @@ public class MainActivity extends Activity {
                     }
                     return;
                 }
-                pollHandler.postDelayed(this, 300);
+                uiHandler.postDelayed(this, 300);
             }
         }, 200);
     }

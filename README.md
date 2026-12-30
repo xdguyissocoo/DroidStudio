@@ -9,7 +9,13 @@
 
 ## Features
 
-- **VS Code–style dark UI** — title/status bar, tabbed **Code / Preview / Terminal**, collapsible file explorer, gutter line numbers, and a monospace output panel.
+- **VS Code–style dark UI** — title/status bar, tabbed **Code / Preview / Terminal / AI**, collapsible file explorer, gutter line numbers, and a monospace output panel.
+- **AI app builder** — add your own API key in the **AI** tab (stored privately on-device) and let AI generate, edit, and fix your project:
+  - Providers: **OpenAI-compatible** (custom Base URL / model), **Google Gemini**, **OpenRouter**, **Groq** (or local Ollama via Base URL)
+  - **Generate App** — describe an app; AI writes complete `AndroidManifest.xml`, `res/`, and `src/` files into your project
+  - **Fix Error** — sends the latest build log and project context so AI can repair compilation errors
+  - **Auto-build** — when enabled, DroidStudio compiles and signs the APK automatically after AI writes files
+  - AI file blocks are path-sanitized and confined to the current project directory
 - **Syntax highlighting** — VS Code Dark+ colors for Java, XML/HTML, Dart, and Kotlin.
 - **Live Preview** — instant WebView rendering for HTML/JS, and formatted source preview for other files.
 - **Embedded Linux build environment** — ships inside the APK:
@@ -30,6 +36,9 @@
 3. The `HelloDroid` sample project opens automatically. Tap **Build APK** → wait ~10–30 s → tap **Install**.
 4. Tap **Projects** to create a new Android, Flutter, or Web project.
 5. Open the **Terminal** tab and type `help` to explore the embedded Linux environment.
+6. Open the **AI** tab → **API Key** → choose a provider, paste your key, **Save Key**. Describe an app and tap **Generate App** (or **Fix Error** after a failed build). With Auto-build on, DroidStudio writes the files and builds the signed APK automatically.
+
+> Your API key is kept in the app's private `SharedPreferences` and sent only to the API endpoint you select. DroidStudio has no backend and does not log keys.
 
 ## Build DroidStudio from source
 
@@ -51,7 +60,8 @@ DroidStudio/
 ├── build.sh                      # manual aapt2 → javac → d8 → zip → apksigner build
 ├── prepare_native.sh             # regenerates bundled aapt2/busybox + shared libs
 ├── src/com/droidstudio/
-│   ├── MainActivity.java         # VS Code-style IDE UI, templates, explorer, preview
+│   ├── MainActivity.java         # VS Code-style IDE UI, templates, explorer, preview, AI chat
+│   ├── AiHelper.java             # OpenAI-compatible / Gemini client & AI file writer
 │   ├── ToolService.java          # isolated :tools process: builds & shell commands
 │   ├── LinuxEnv.java             # toolchain extraction & Java/native tool runners
 │   ├── SyntaxHighlighter.java    # VS Code Dark+ regex highlighter
