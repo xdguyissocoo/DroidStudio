@@ -1,0 +1,43 @@
+name: Build DroidStudio APK
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip wget zip
+          TOOLS=https://dl.google.com/android/repository/build-tools_r33.0.2-linux.zip
+          wget -q "$TOOLS" -o /tmp/build-tools.zip
+          unzip -q /tmp/build-tools.zip -d /tmp/bt
+          echo "$(find /tmp/bt -type f -name aapt2 -exec dirname {} \;)" >> $GITHUB_PATH
+
+      - name: Fetch android.jar
+        run: |
+          mkdir -p libs
+          wget -q https://github.com/AndroidSDKSources/android-sdk-sources-for-api-level-33/raw/master/android.jar -O libs/android.jar || \
+          wget -q https://raw.githubusercontent.com/Sable/android-platforms/master/android-33/android.jar -O libs/android.jar || true
+
+      - name: Build signed APK
+        run: ./build.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DroidStudio-apk
+          path: DroidStudio.apk

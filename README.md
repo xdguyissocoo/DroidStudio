@@ -1,8 +1,11 @@
-# DroidStudio
+[![Build APK](https://github.com/xdguyissocoo/DroidStudio/actions/workflows/build.yml/badge.svg)](https://github.com/xdguyissocoo/DroidStudio/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/xdguyissocoo/DroidStudio)](https://github.com/xdguyissocoo/DroidStudio/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform: Android](https://img.shields.io/badge/Platform-Android-3DDC84.svg)](https://www.android.com)
+
+![DroidStudio banner](docs/banner.png)
 
 A lightweight, VS Code–inspired Android IDE that runs on mobile. DroidStudio lets you browse project files, edit code with a dark theme and line numbers, preview web/markup files live, and build a signed APK on-device with a single tap.
-
-![DroidStudio icon](res/mipmap-xxxhdpi/ic_launcher.png)
 
 ## Features
 
