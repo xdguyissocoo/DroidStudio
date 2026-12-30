@@ -1,7 +1,11 @@
 package com.droidstudio;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -17,25 +21,31 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
- * DroidStudio - VS Code-like Android IDE.
- * Live preview tab + Quick Build button that builds a signed APK on-device
- * using the installed Android toolchain (aapt2 / javac / d8 / apksigner).
+ * DroidStudio - VS Code-inspired mobile Android IDE with an embedded Linux
+ * build environment. No Termux, root, or PC required: aapt2, busybox, Eclipse
+ * Java Compiler, D8 and apksigner are bundled inside the APK.
  */
 public class MainActivity extends Activity {
-
-
 
     // Views
     private TextView tvStatusBar;
     private TextView tvOutput;
     private LinearLayout sidebarRoot;
-    private ScrollView sidebarScroll;
-    private LinearLayout tabBar;
     private TextView tabCode;
     private TextView tabPreview;
+    private TextView tabTerminal;
+    private LinearLayout terminalPanel;
+    private EditText etTerminal;
+    private Button btnTermRun;
+    private TextView tvTerminal;
+    private ScrollView terminalScroll;
     private ScrollView editorScroll;
     private EditText codeEditor;
     private TextView lineNumbers;
@@ -43,6 +53,7 @@ public class MainActivity extends Activity {
     private Button btnQuickBuild;
     private Button btnOpenProject;
     private Button btnSave;
+    private Button btnInstall;
 
     // State
     private String PROJECTS_ROOT;
@@ -50,21 +61,27 @@ public class MainActivity extends Activity {
     private File currentFile = null;
     private boolean tabCodeActive = true;
     private String language = "java";
+    private final Set<String> collapsedDirs = new HashSet<String>();
+    private final Handler pollHandler = new Handler();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        PROJECTS_ROOT = getFilesDir().getAbsolutePath() + "/projects";
+        PROJECTS_ROOT = new File(getFilesDir(), "projects").getAbsolutePath();
         new File(PROJECTS_ROOT).mkdirs();
 
         tvStatusBar = findViewById(R.id.tv_status_bar);
         tvOutput = findViewById(R.id.tv_output);
         sidebarRoot = findViewById(R.id.sidebar_root);
-        sidebarScroll = findViewById(R.id.sidebar_scroll);
-        tabBar = findViewById(R.id.tab_bar);
         tabCode = findViewById(R.id.tab_code);
         tabPreview = findViewById(R.id.tab_preview);
+        tabTerminal = findViewById(R.id.tab_terminal);
+        terminalPanel = findViewById(R.id.terminal_panel);
+        etTerminal = findViewById(R.id.et_terminal);
+        btnTermRun = findViewById(R.id.btn_term_run);
+        tvTerminal = findViewById(R.id.tv_terminal);
+        terminalScroll = findViewById(R.id.terminal_scroll);
         editorScroll = findViewById(R.id.editor_scroll);
         codeEditor = findViewById(R.id.code_editor);
         lineNumbers = findViewById(R.id.line_numbers);
@@ -72,46 +89,54 @@ public class MainActivity extends Activity {
         btnQuickBuild = findViewById(R.id.btn_quick_build);
         btnOpenProject = findViewById(R.id.btn_open_project);
         btnSave = findViewById(R.id.btn_save);
+        btnInstall = findViewById(R.id.btn_install);
 
-        TextView tvTitle = findViewById(R.id.tv_title);
-        tvTitle.setText("DroidStudio");
-
-        codeEditor.setTextColor(0xFFD4D4D4);
+        ((TextView) findViewById(R.id.tv_title)).setText("DroidStudio");
         codeEditor.setTextSize(14f);
-        codeEditor.setBackgroundColor(0xFF1E1E1E);
-        codeEditor.setPadding(8, 8, 8, 8);
-
-        lineNumbers.setTextColor(0xFF858585);
+        codeEditor.setTypeface(android.graphics.Typeface.MONOSPACE);
         lineNumbers.setTextSize(14f);
-        lineNumbers.setBackgroundColor(0xFF252526);
-        lineNumbers.setPadding(4, 4, 4, 4);
-
-        tvStatusBar.setText("No project open");
-        tvStatusBar.setTextColor(0xFFCCCCCC);
+        lineNumbers.setTypeface(android.graphics.Typeface.MONOSPACE);
         tvStatusBar.setTextSize(12f);
-
-        tvOutput.setTextColor(0xFFCE9178);
         tvOutput.setTextSize(12f);
-        tvOutput.setBackgroundColor(0xFF1E1E1E);
-        tvOutput.setPadding(8, 4, 8, 4);
-
-        tabCode.setText("Code");
-        tabPreview.setText("Preview");
+        tvOutput.setTypeface(android.graphics.Typeface.MONOSPACE);
         tabCode.setTextSize(14f);
         tabPreview.setTextSize(14f);
-        tabCode.setTextColor(0xFFDCDCAA);
-        tabPreview.setTextColor(0xFF858585);
-
+        tabTerminal.setTextSize(14f);
         btnQuickBuild.setText("Build APK");
-        btnOpenProject.setText("Open Project");
+        btnOpenProject.setText("Projects");
         btnSave.setText("Save");
+        btnInstall.setText("Install");
 
-        btnOpenProject.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){ openProjectChooser(); }});
-        btnSave.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){ saveCurrentFile(); }});
-        btnQuickBuild.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){ buildAPK(); }});
-
-        tabCode.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){ switchTab(true); }});
-        tabPreview.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){ switchTab(false); }});
+        btnOpenProject.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openProjectChooser(); }
+        });
+        btnSave.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { saveCurrentFile(); }
+        });
+        btnQuickBuild.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { buildAPK(); }
+        });
+        btnInstall.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { installLastApk(); }
+        });
+        tabCode.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchTab(true, false); }
+        });
+        tabPreview.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchTab(false, false); }
+        });
+        tabTerminal.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchTab(true, true); }
+        });
+        btnTermRun.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { runTerminalCommand(); }
+        });
+        etTerminal.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                runTerminalCommand();
+                return true;
+            }
+        });
 
         codeEditor.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
@@ -122,59 +147,86 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(android.text.Editable e) {}
         });
 
-        updateStatus("DroidStudio ready - open a project");
-        switchTab(true);
+        switchTab(true, false);
+        logOutput("DroidStudio v1.1 - embedded Linux build environment starting...");
+        updateStatus("Installing Linux toolchain...");
+
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final boolean ok = LinuxEnv.install(MainActivity.this, new LinuxEnv.Log() {
+                    @Override public void line(final String l) {
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() { logOutput("[env] " + l); }
+                        });
+                    }
+                });
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        logOutput(ok
+                                ? "Embedded toolchain ready: aapt2, busybox, ecj, d8, apksigner, android.jar"
+                                : "Toolchain install failed - check available storage");
+                        updateStatus(ok ? "Linux toolchain ready" : "Toolchain error");
+                        ensureSampleProject();
+                    }
+                });
+            }
+        }).start();
     }
 
-    /* ---------- UI ---------- */
+    /* ---------- UI tabs ---------- */
 
-    private void switchTab(boolean codeTab) {
+    private void switchTab(boolean codeTab) { switchTab(codeTab, false); }
+
+    private void switchTab(boolean codeTab, boolean terminal) {
         tabCodeActive = codeTab;
-        if (codeTab) {
-            tabCode.setTextColor(0xFFDCDCAA);
-            tabPreview.setTextColor(0xFF858585);
-            tabCode.setBackgroundColor(0xFF2D2D2D);
-            tabPreview.setBackgroundColor(0xFF252526);
-            editorScroll.setVisibility(View.VISIBLE);
-            previewWebView.setVisibility(View.GONE);
+        int activeFg = 0xFFDCDCAA, inactiveFg = 0xFF858585;
+        int activeBg = 0xFF2D2D2D, inactiveBg = 0xFF252526;
+
+        tabCode.setTextColor(terminal || !codeTab ? inactiveFg : activeFg);
+        tabPreview.setTextColor(terminal || codeTab ? inactiveFg : activeFg);
+        tabTerminal.setTextColor(terminal ? activeFg : inactiveFg);
+        tabCode.setBackgroundColor(terminal || !codeTab ? inactiveBg : activeBg);
+        tabPreview.setBackgroundColor(terminal || codeTab ? inactiveBg : activeBg);
+        tabTerminal.setBackgroundColor(terminal ? activeBg : inactiveBg);
+
+        editorScroll.setVisibility(!terminal && codeTab ? View.VISIBLE : View.GONE);
+        previewWebView.setVisibility(!terminal && !codeTab ? View.VISIBLE : View.GONE);
+        terminalPanel.setVisibility(terminal ? View.VISIBLE : View.GONE);
+
+        if (terminal) {
+            if (tvTerminal.getText().length() == 0) {
+                tvTerminal.append("DroidStudio Linux Terminal (busybox + Android build tools)\n");
+                tvTerminal.append("Type 'help' for commands, 'build' to compile the current project.\n\n");
+            }
+        } else if (codeTab) {
             updateLineNumbers();
         } else {
-            tabCode.setTextColor(0xFF858585);
-            tabPreview.setTextColor(0xFFDCDCAA);
-            tabCode.setBackgroundColor(0xFF252526);
-            tabPreview.setBackgroundColor(0xFF2D2D2D);
-            editorScroll.setVisibility(View.GONE);
-            previewWebView.setVisibility(View.VISIBLE);
             updateLivePreview();
         }
     }
 
     private void updateLineNumbers() {
-        String text = codeEditor.getText().toString();
-        String[] lines = text.split("\n", -1);
+        int lines = codeEditor.getText().toString().split("\n", -1).length;
         StringBuilder sb = new StringBuilder();
-        for (int i = 1; i <= lines.length; i++) {
-            sb.append(i).append("\n");
-        }
+        for (int i = 1; i <= lines; i++) sb.append(i).append("\n");
         lineNumbers.setText(sb.toString());
     }
 
     private void updateLivePreview() {
         String content = codeEditor.getText().toString();
-        String mime = "text/html";
-        String base = "file:///android_asset/";
         String body;
-        if (language.equals("html")) {
+        if ("html".equals(language) || "htm".equals(language)) {
             body = content;
-        } else if (language.equals("js")) {
-            body = "<!DOCTYPE html><html><body><script>" + content + "</script></body></html>";
-        } else if (language.equals("dart") || language.equals("java") || language.equals("kotlin") || language.equals("xml")) {
-            body = "<!DOCTYPE html><html><head><style>body{color:#D4D4D4;background:#1E1E1E;font-family:monospace;padding:1em}</style></head><body><pre>" +
-                    android.text.Html.escapeHtml(content) + "</pre></body></html>";
+        } else if ("js".equals(language)) {
+            body = "<!DOCTYPE html><html><body style='background:#1e1e1e;color:#d4d4d4;font-family:monospace'>"
+                    + "<div id='out'></div><script>console.log=function(s){document.getElementById('out').innerText+=s+'\\n'};"
+                    + content + "</script></body></html>";
         } else {
-            body = "<h2>Preview</h2><p>No live preview for ." + language + " files.</p>";
+            body = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    + "<style>body{color:#D4D4D4;background:#1E1E1E;font-family:monospace;padding:12px;white-space:pre-wrap}"
+                    + "</style></head><body>" + android.text.Html.escapeHtml(content) + "</body></html>";
         }
-        previewWebView.loadDataWithBaseURL(base, body, mime, "UTF-8", null);
+        previewWebView.loadDataWithBaseURL("file:///android_asset/", body, "text/html", "UTF-8", null);
     }
 
     private void updateStatus(String msg) {
@@ -182,56 +234,87 @@ public class MainActivity extends Activity {
     }
 
     private void logOutput(String msg) {
+        if (msg == null || msg.isEmpty()) return;
         tvOutput.append(msg + "\n");
-        findViewById(R.id.output_scroll).post(new Runnable(){@Override public void run(){ ((ScrollView) findViewById(R.id.output_scroll)).fullScroll(ScrollView.FOCUS_DOWN); }});
+        final ScrollView scroll = findViewById(R.id.output_scroll);
+        scroll.post(new Runnable() {
+            @Override public void run() { scroll.fullScroll(ScrollView.FOCUS_DOWN); }
+        });
     }
+
+    /* ---------- File explorer ---------- */
 
     private void refreshSidebar() {
         sidebarRoot.removeAllViews();
-        if (currentProject == null) {
-            return;
-        }
+        if (currentProject == null) return;
+
         TextView header = new TextView(this);
-        header.setText(currentProject.getName());
-        header.setTextColor(0xFFD4D4D4);
-        header.setTextSize(16f);
-        header.setPadding(8, 8, 8, 4);
+        header.setText("EXPLORER  •  " + currentProject.getName());
+        header.setTextColor(0xFFCCCCCC);
+        header.setTextSize(12f);
+        header.setPadding(8, 10, 8, 8);
         header.setBackgroundColor(0xFF333333);
         sidebarRoot.addView(header);
 
-        File[] files = currentProject.listFiles();
-        if (files != null) {
-            Arrays.sort(files);
-            for (File f : files) {
-                if (f.isHidden() || f.getName().equals(".git")) continue;
-                Button b = new Button(this);
-                b.setText(f.isDirectory() ? "📁 " + f.getName() : f.getName());
-                b.setTextSize(14f);
-                b.setTextColor(0xFFCCCCCC);
-                b.setBackgroundColor(0xFF252526);
-                b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                b.setPadding(12, 8, 8, 8);
-                b.setSingleLine(true);
-                b.setEllipsize(TextUtils.TruncateAt.END);
-                b.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){ openFile(f); }});
-                sidebarRoot.addView(b);
+        addDirToSidebar(currentProject, 0);
+    }
+
+    private void addDirToSidebar(File dir, int depth) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        Arrays.sort(files, new java.util.Comparator<File>() {
+            @Override public int compare(File a, File b) {
+                if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                return a.getName().compareToIgnoreCase(b.getName());
             }
+        });
+        for (final File f : files) {
+            String name = f.getName();
+            if (f.isHidden() || name.equals("build") || name.equals(".git") || name.equals("libs")) continue;
+            boolean collapsed = collapsedDirs.contains(f.getAbsolutePath());
+            Button b = new Button(this);
+            b.setText(f.isDirectory() ? (collapsed ? "▸ " : "▾ ") + name : "  " + name);
+            b.setTextSize(12f);
+            b.setTextColor(f.isDirectory() ? 0xFF9CDCFE : (currentFile != null && currentFile.equals(f) ? 0xFFDCDCAA : 0xFFCCCCCC));
+            b.setBackgroundColor(0xFF252526);
+            b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            int pad = dp(6 + depth * 10);
+            b.setPadding(pad, dp(4), dp(4), dp(4));
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (f.isDirectory()) {
+                        String key = f.getAbsolutePath();
+                        if (!collapsedDirs.add(key)) collapsedDirs.remove(key);
+                        refreshSidebar();
+                    } else {
+                        openFile(f);
+                    }
+                }
+            });
+            sidebarRoot.addView(b);
+            if (f.isDirectory() && !collapsed) addDirToSidebar(f, depth + 1);
         }
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
     }
 
     private void openFile(File f) {
         if (f == null || !f.isFile()) return;
+        saveCurrentFile();
         currentFile = f;
         language = detectLanguage(f.getName());
         String content = readFile(f);
-        codeEditor.setText(content);
+        codeEditor.setText(SyntaxHighlighter.highlight(content, f.getName()));
         updateLineNumbers();
         updateStatus(f.getName() + "  •  " + language);
-        switchTab(tabCodeActive);
+        switchTab(true, false);
+        refreshSidebar();
         logOutput("Opened: " + f.getAbsolutePath());
     }
-
-    /* ---------- Project handling ---------- */
 
     private String detectLanguage(String name) {
         String n = name.toLowerCase();
@@ -244,102 +327,226 @@ public class MainActivity extends Activity {
         return "text";
     }
 
-    private void openProjectChooser() {
-        File root = new File(PROJECTS_ROOT);
-        File[] dirs = root.listFiles(new java.io.FilenameFilter(){@Override public boolean accept(File dir, String name){ return new File(dir, name).isDirectory(); }});
-        java.util.List<File> list = new java.util.ArrayList<>();
-        if (dirs != null) {
-            for (File d : dirs) list.add(d);
+    /* ---------- Projects & templates ---------- */
+
+    private void ensureSampleProject() {
+        File sample = new File(PROJECTS_ROOT, "HelloDroid");
+        if (!sample.isDirectory()) {
+            createAndroidProject(sample, "HelloDroid", "com.example.hellodroid");
         }
-        if (list.isEmpty()) {
-            Toast.makeText(this, "No projects found. Create one.", Toast.LENGTH_SHORT).show();
-            createNewProject();
-            return;
+        if (currentProject == null) {
+            openProject(sample);
+            File main = new File(sample, "src/com/example/hellodroid/MainActivity.java");
+            if (main.isFile()) openFile(main);
         }
-        final String[] names = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) names[i] = list.get(i).getName();
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-        b.setTitle("Open Project");
-        b.setItems(names, new android.content.DialogInterface.OnClickListener(){@Override public void onClick(android.content.DialogInterface dialog, int which){ openProject(list.get(which)); }});
-        b.setNegativeButton("New Project", new android.content.DialogInterface.OnClickListener(){@Override public void onClick(android.content.DialogInterface dialog, int which){ createNewProject(); }});
-        b.setPositiveButton("Refresh", null);
-        b.show();
     }
 
-    private void createNewProject() {
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-        b.setTitle("New Project");
-        final android.widget.EditText input = new android.widget.EditText(this);
+    private void openProjectChooser() {
+        final List<File> list = new ArrayList<File>();
+        File[] dirs = new File(PROJECTS_ROOT).listFiles(new java.io.FilenameFilter() {
+            @Override public boolean accept(File dir, String name) { return new File(dir, name).isDirectory(); }
+        });
+        if (dirs != null) {
+            Arrays.sort(dirs);
+            for (File d : dirs) list.add(d);
+        }
+        final String[] names = new String[list.size() + 1];
+        for (int i = 0; i < list.size(); i++) names[i] = list.get(i).getName() + "/";
+        names[list.size()] = "+ New Project...";
+        new AlertDialog.Builder(this)
+                .setTitle("Projects")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        if (which == list.size()) chooseTemplate();
+                        else openProject(list.get(which));
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void chooseTemplate() {
+        final String[] templates = {"Android App (Java)", "Flutter App (Dart)", "HTML / Web Page"};
+        new AlertDialog.Builder(this)
+                .setTitle("New Project Template")
+                .setItems(templates, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        promptProjectName(which);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void promptProjectName(final int template) {
+        final EditText input = new EditText(this);
         input.setHint("Project name (e.g. MyApp)");
-        b.setView(input);
-        b.setPositiveButton("Create", new android.content.DialogInterface.OnClickListener(){@Override public void onClick(android.content.DialogInterface dialog, int which){
-            String name = input.getText().toString().trim();
-            if (name.isEmpty()) { Toast.makeText(MainActivity.this, "Enter a name", Toast.LENGTH_SHORT).show(); return; }
-            File projDir = new File(PROJECTS_ROOT, name);
-            if (projDir.exists()) { Toast.makeText(MainActivity.this, "Project exists", Toast.LENGTH_SHORT).show(); return; }
-            projDir.mkdirs();
-            new File(projDir, "src").mkdirs();
-            new File(projDir, "res").mkdirs();
-            writeFile(new File(projDir, "src/Main.java"),
-                "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello DroidStudio\");\n    }\n}\n");
-            writeFile(new File(projDir, "README.md"), "# " + name + "\n\nHello from DroidStudio!\n");
-            ensureBuildScript(projDir);
-            openProject(projDir);
-        }});
-        b.setNegativeButton("Cancel", null);
-        b.show();
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Project Name")
+                .setView(input)
+                .setPositiveButton("Create", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        String name = input.getText().toString().trim().replaceAll("[^a-zA-Z0-9_]", "");
+                        if (name.isEmpty()) {
+                            Toast.makeText(MainActivity.this, "Enter a valid name", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        File dir = new File(PROJECTS_ROOT, name);
+                        if (dir.exists()) {
+                            Toast.makeText(MainActivity.this, "Project already exists", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (template == 0) {
+                            createAndroidProject(dir, name, "com.example." + name.toLowerCase());
+                        } else if (template == 1) {
+                            createFlutterProject(dir, name);
+                        } else {
+                            createWebProject(dir, name);
+                        }
+                        openProject(dir);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void createAndroidProject(File dir, String name, String pkg) {
+        dir.mkdirs();
+        String javaDir = pkg.replace('.', '/');
+        new File(dir, "src/" + javaDir).mkdirs();
+        new File(dir, "res/layout").mkdirs();
+        new File(dir, "res/values").mkdirs();
+
+        writeFile(new File(dir, "AndroidManifest.xml"),
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
+                "    package=\"" + pkg + "\">\n" +
+                "    <application android:label=\"@string/app_name\" android:theme=\"@android:style/Theme.Material.Light\">\n" +
+                "        <activity android:name=\".MainActivity\" android:exported=\"true\">\n" +
+                "            <intent-filter>\n" +
+                "                <action android:name=\"android.intent.action.MAIN\" />\n" +
+                "                <category android:name=\"android.intent.category.LAUNCHER\" />\n" +
+                "            </intent-filter>\n" +
+                "        </activity>\n" +
+                "    </application>\n" +
+                "</manifest>\n");
+
+        writeFile(new File(dir, "res/values/strings.xml"),
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<resources>\n" +
+                "    <string name=\"app_name\">" + name + "</string>\n" +
+                "    <string name=\"hello\">Hello from " + name + "!</string>\n" +
+                "</resources>\n");
+
+        writeFile(new File(dir, "res/layout/activity_main.xml"),
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
+                "    android:layout_width=\"match_parent\" android:layout_height=\"match_parent\"\n" +
+                "    android:orientation=\"vertical\" android:gravity=\"center\" android:padding=\"24dp\">\n" +
+                "    <TextView android:id=\"@+id/hello_text\"\n" +
+                "        android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\"\n" +
+                "        android:text=\"@string/hello\" android:textSize=\"22sp\" />\n" +
+                "</LinearLayout>\n");
+
+        writeFile(new File(dir, "src/" + javaDir + "/MainActivity.java"),
+                "package " + pkg + ";\n\n" +
+                "import android.app.Activity;\n" +
+                "import android.os.Bundle;\n" +
+                "import android.widget.TextView;\n\n" +
+                "public class MainActivity extends Activity {\n" +
+                "    @Override protected void onCreate(Bundle savedInstanceState) {\n" +
+                "        super.onCreate(savedInstanceState);\n" +
+                "        setContentView(R.layout.activity_main);\n" +
+                "        TextView tv = findViewById(R.id.hello_text);\n" +
+                "        tv.append(\"\\n\\nBuilt with DroidStudio!\");\n" +
+                "    }\n" +
+                "}\n");
+
+        writeFile(new File(dir, "README.md"),
+                "# " + name + "\n\nAndroid project created in DroidStudio.\n\n" +
+                "Tap **Build APK** to compile, dex, package and sign it right on your phone.\n" +
+                "The signed APK is saved to `Downloads/DroidStudio/` and can be installed with **Install**.\n");
+        ensureBuildScript(dir);
+    }
+
+    private void createFlutterProject(File dir, String name) {
+        dir.mkdirs();
+        new File(dir, "lib").mkdirs();
+        writeFile(new File(dir, "pubspec.yaml"),
+                "name: " + name.toLowerCase() + "\n" +
+                "description: Flutter app created in DroidStudio\n" +
+                "version: 1.0.0+1\n\n" +
+                "environment:\n  sdk: '>=3.0.0 <4.0.0'\n\n" +
+                "dependencies:\n  flutter:\n    sdk: flutter\n");
+        writeFile(new File(dir, "lib/main.dart"),
+                "import 'package:flutter/material.dart';\n\n" +
+                "void main() => runApp(const MyApp());\n\n" +
+                "class MyApp extends StatelessWidget {\n" +
+                "  const MyApp({super.key});\n" +
+                "  @override Widget build(BuildContext context) {\n" +
+                "    return MaterialApp(\n" +
+                "      home: Scaffold(\n" +
+                "        appBar: AppBar(title: const Text('" + name + "')),\n" +
+                "        body: const Center(child: Text('Hello from DroidStudio + Flutter!')),\n" +
+                "      ),\n" +
+                "    );\n" +
+                "  }\n" +
+                "}\n");
+        writeFile(new File(dir, "README.md"),
+                "# " + name + " (Flutter)\n\n" +
+                "Edit `lib/main.dart` and tap **Build APK**.\n\n" +
+                "Flutter builds require the Flutter SDK on the device (e.g. via Termux).\n" +
+                "Android (Java) projects build completely offline with the bundled toolchain.\n");
+    }
+
+    private void createWebProject(File dir, String name) {
+        dir.mkdirs();
+        writeFile(new File(dir, "index.html"),
+                "<!DOCTYPE html>\n<html>\n<head>\n" +
+                "    <meta charset=\"utf-8\">\n" +
+                "    <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n" +
+                "    <title>" + name + "</title>\n" +
+                "    <link rel=\"stylesheet\" href=\"style.css\">\n" +
+                "</head>\n<body>\n" +
+                "    <h1>Hello from " + name + "!</h1>\n" +
+                "    <p>Edit this file and open the <b>Preview</b> tab.</p>\n" +
+                "    <script src=\"script.js\"></script>\n" +
+                "</body>\n</html>\n");
+        writeFile(new File(dir, "style.css"),
+                "body { background: #1e1e1e; color: #d4d4d4; font-family: sans-serif; padding: 20px; }\n" +
+                "h1 { color: #569cd6; }\n");
+        writeFile(new File(dir, "script.js"),
+                "console.log('DroidStudio web project ready');\n");
+        writeFile(new File(dir, "README.md"), "# " + name + "\n\nOpen `index.html` and tap **Preview** for live rendering.\n");
     }
 
     private void openProject(File projDir) {
         currentProject = projDir;
         currentFile = null;
-        refreshSidebar();
+        collapsedDirs.clear();
         ensureBuildScript(projDir);
+        refreshSidebar();
         updateStatus("Project: " + projDir.getName());
         logOutput("Opened project: " + projDir.getAbsolutePath());
     }
 
-    /** Make sure the project has a working build script. */
+    /** Legacy shell build script for reference / terminal use. */
     private void ensureBuildScript(File projDir) {
         File buildSh = new File(projDir, "build.sh");
         if (buildSh.exists()) return;
-        String script = "#!/bin/sh\n" +
-                "set -eu\n" +
-                "ROOT=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\n" +
-                "AJAR=\"$ROOT/libs/android.jar\"\n" +
-                "BUILD=\"$ROOT/build\"\n" +
-                "rm -rf \"$BUILD\"\n" +
-                "mkdir -p \"$BUILD/gen\" \"$BUILD/classes\" \"$BUILD/dex\"\n" +
-                "echo \"1/6 compile resources\"\n" +
-                "aapt2 compile --dir \"$ROOT/res\" -o \"$BUILD/res.zip\"\n" +
-                "echo \"2/6 link base.apk\"\n" +
-                "aapt2 link --manifest \"$ROOT/AndroidManifest.xml\" -I \"$AJAR\" --java \"$BUILD/gen\" --min-sdk-version 24 --target-sdk-version 33 -o \"$BUILD/base.apk\" \"$BUILD/res.zip\"\n" +
-                "echo \"3/6 compile java\"\n" +
-                "find \"$ROOT/src\" \"$BUILD/gen\" -name '*.java' > \"$BUILD/sources.txt\"\n" +
-                "javac -source 8 -target 8 -encoding UTF-8 -bootclasspath \"$AJAR\" -classpath \"$AJAR\" -d \"$BUILD/classes\" @\"$BUILD/sources.txt\"\n" +
-                "echo \"4/6 dex\"\n" +
-                "find \"$BUILD/classes\" -name '*.class' > \"$BUILD/classes.txt\"\n" +
-                "d8 --lib \"$AJAR\" --min-api 24 --output \"$BUILD/dex\" @\"$BUILD/classes.txt\"\n" +
-                "(cd \"$BUILD/dex\" && zip -q -X \"$BUILD/base.apk\" classes.dex)\n" +
-                "echo \"5/6 sign\"\n" +
-                "mkdir -p \"$ROOT/keystore\"\n" +
-                "if [ ! -f \"$ROOT/keystore/droidstudio.jks\" ]; then\n" +
-                "  keytool -genkeypair -keystore \"$ROOT/keystore/droidstudio.jks\" -storepass droidstudio -keypass droidstudio -alias droidstudio -keyalg RSA -keysize 2048 -validity 10000 -dname \"CN=DroidStudio\" -noprompt >/dev/null 2>&1\n" +
-                "fi\n" +
-                "apksigner sign --ks \"$ROOT/keystore/droidstudio.jks\" --ks-pass pass:droidstudio --key-pass pass:droidstudio --out \"$ROOT/app-debug.apk\" \"$BUILD/base.apk\"\n" +
-                "echo \"6/6 done -> $ROOT/app-debug.apk\"\n";
-        writeFile(buildSh, script);
+        writeFile(buildSh, "# DroidStudio builds this project with the embedded toolchain.\n" +
+                "# Open the Terminal tab and type: build\n" +
+                "# Or tap the Build APK button.\n");
         buildSh.setExecutable(true);
     }
 
     private void saveCurrentFile() {
         if (currentFile == null) return;
         writeFile(currentFile, codeEditor.getText().toString());
-        Toast.makeText(this, "Saved " + currentFile.getName(), Toast.LENGTH_SHORT).show();
-        logOutput("Saved: " + currentFile.getAbsolutePath());
     }
 
-    /* ---------- Build APK ---------- */
+    /* ---------- Build / Terminal / Install ---------- */
 
     private void buildAPK() {
         saveCurrentFile();
@@ -347,77 +554,91 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Open a project first", Toast.LENGTH_SHORT).show();
             return;
         }
-        // Flutter project? try flutter build apk if flutter is available
-        final boolean isFlutter = new File(currentProject, "pubspec.yaml").exists();
-        File buildScript = new File(currentProject, "build.sh");
-        if (!buildScript.exists()) ensureBuildScript(currentProject);
-        buildScript.setExecutable(true);
+        File log = new File(getFilesDir(), "build.log");
+        try { new FileOutputStream(log).close(); } catch (Exception ignored) {}
+        tvOutput.setText("");
+        logOutput("Building " + currentProject.getName() + " with embedded Linux toolchain...");
+        btnQuickBuild.setEnabled(false);
+        updateStatus("Building APK...");
 
-        new Thread(new Runnable(){@Override public void run() {
-            try {
-                runOnUiThread(new Runnable(){@Override public void run(){ btnQuickBuild.setEnabled(false); logOutput(isFlutter ? "Flutter project detected. Building..." : "Building APK..."); }});
-                Process p;
-                if (isFlutter && commandExists("flutter")) {
-                    p = Runtime.getRuntime().exec(new String[]{"sh","-c","cd " + shellQuote(currentProject.getAbsolutePath()) + " && flutter build apk --debug 2>&1"});
-                } else if (isFlutter) {
-                    runOnUiThread(new Runnable(){@Override public void run(){ logOutput("Flutter SDK not found on device. Install Flutter to build Flutter projects."); logOutput("Falling back to build.sh if present..."); }});
-                    p = Runtime.getRuntime().exec(new String[]{"/system/bin/sh", buildScript.getAbsolutePath()});
-                } else {
-                    p = Runtime.getRuntime().exec(new String[]{"/system/bin/sh", buildScript.getAbsolutePath()});
-                }
-                BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                String line;
-                while ((line = out.readLine()) != null) {
-                    final String l = line;
-                    runOnUiThread(new Runnable(){@Override public void run(){ logOutput(l); }});
-                }
-                out.close();
-                BufferedReader err = new BufferedReader(new InputStreamReader(p.getErrorStream()));
-                while ((line = err.readLine()) != null) {
-                    final String l = line;
-                    runOnUiThread(new Runnable(){@Override public void run(){ logOutput("ERR: " + l); }});
-                }
-                err.close();
-                int code = p.waitFor();
-                final int exitCode = code;
-                runOnUiThread(new Runnable(){@Override public void run(){
-                    btnQuickBuild.setEnabled(true);
-                    File apk = isFlutter ? new File(currentProject, "build/app/outputs/flutter-apk/app-debug.apk") : new File(currentProject, "app-debug.apk");
-                    if (!apk.exists()) apk = new File(currentProject, "app-debug.apk");
-                    if (apk.exists()) {
-                        long size = apk.length();
-                        String dl = "/sdcard/Download/" + apk.getName();
-                        try {
-                            java.io.InputStream inS = new java.io.FileInputStream(apk);
-                            java.io.OutputStream outS = new java.io.FileOutputStream(dl);
-                            byte[] buf = new byte[8192]; int n;
-                            while ((n = inS.read(buf)) > 0) outS.write(buf, 0, n);
-                            inS.close(); outS.close();
-                            logOutput("Copied to " + dl);
-                        } catch (Exception ex) {
-                            logOutput("Saved at " + apk.getAbsolutePath() + " (copy to Downloads failed: " + ex.getMessage() + ")");
-                        }
-                        logOutput("Build complete (exit " + exitCode + "): " + apk.getAbsolutePath() + " (" + size + " bytes)");
-                        Toast.makeText(MainActivity.this, "APK built: " + size + " bytes", Toast.LENGTH_LONG).show();
+        Intent i = new Intent(this, ToolService.class);
+        i.putExtra(ToolService.EXTRA_CMD, ToolService.CMD_BUILD);
+        i.putExtra(ToolService.EXTRA_PROJECT, currentProject.getAbsolutePath());
+        startService(i);
+        pollLog(log, "=== BUILD SUCCESS ===", "=== BUILD FAILED ===", true);
+    }
+
+    private void runTerminalCommand() {
+        String cmd = etTerminal.getText().toString().trim();
+        if (cmd.isEmpty()) return;
+        etTerminal.setText("");
+        File log = new File(getFilesDir(), "shell.log");
+        try { new FileOutputStream(log).close(); } catch (Exception ignored) {}
+        tvTerminal.append("$ " + cmd + "\n");
+        Intent i = new Intent(this, ToolService.class);
+        i.putExtra(ToolService.EXTRA_CMD, ToolService.CMD_SHELL);
+        i.putExtra(ToolService.EXTRA_SHELL, cmd);
+        i.putExtra(ToolService.EXTRA_PROJECT, currentProject != null
+                ? currentProject.getAbsolutePath() : getFilesDir().getAbsolutePath());
+        startService(i);
+        pollLog(log, "=== SHELL DONE ===", "=== SHELL DONE ===", false);
+    }
+
+    private void pollLog(final File log, final String success, final String failure, final boolean isBuild) {
+        final int[] lastPos = {0};
+        pollHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                String text = "";
+                try {
+                    java.io.FileInputStream fis = new java.io.FileInputStream(log);
+                    byte[] buf = new byte[fis.available()];
+                    int n = fis.read(buf);
+                    fis.close();
+                    if (n > 0) text = new String(buf, 0, n, "UTF-8");
+                } catch (Exception ignored) {}
+                if (text.length() > lastPos[0]) {
+                    String fresh = text.substring(lastPos[0]);
+                    lastPos[0] = text.length();
+                    if (isBuild) {
+                        logOutput(fresh.trim());
                     } else {
-                        logOutput("Build finished (exit " + exitCode + ") but APK not found. Check output above.");
-                        Toast.makeText(MainActivity.this, "Build finished. APK not found - see output.", Toast.LENGTH_LONG).show();
+                        tvTerminal.append(fresh);
+                        terminalScroll.post(new Runnable() {
+                            @Override public void run() { terminalScroll.fullScroll(ScrollView.FOCUS_DOWN); }
+                        });
                     }
-                }});
-            } catch (Exception e) {
-                final String em = e.getMessage();
-                runOnUiThread(new Runnable(){@Override public void run(){ btnQuickBuild.setEnabled(true); logOutput("Build error: " + em); Toast.makeText(MainActivity.this, "Build error: " + em, Toast.LENGTH_LONG).show(); }});
+                }
+                if (text.contains(success) || text.contains(failure)) {
+                    btnQuickBuild.setEnabled(true);
+                    boolean ok = text.contains(success);
+                    updateStatus(ok ? "Build complete" : (isBuild ? "Build failed" : "Shell done"));
+                    if (isBuild) {
+                        Toast.makeText(MainActivity.this, ok
+                                ? "APK built! Tap Install or check Downloads/DroidStudio"
+                                : "Build failed - see output panel", Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
+                pollHandler.postDelayed(this, 300);
             }
-        }}).start();
+        }, 200);
     }
 
-    private boolean commandExists(String cmd) {
+    private void installLastApk() {
+        File marker = new File(getFilesDir(), "last_apk.txt");
+        if (!marker.exists()) {
+            Toast.makeText(this, "Build an APK first", Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
-            Process p = Runtime.getRuntime().exec(new String[]{"sh","-c","command -v " + cmd});
-            return p.waitFor() == 0;
-        } catch (Exception e) { return false; }
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(ApkProvider.APK_URI, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Cannot open installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
-    private String shellQuote(String s) { return "'" + s.replace("'","'\\''") + "'"; }
 
     /* ---------- File IO ---------- */
 
@@ -431,8 +652,14 @@ public class MainActivity extends Activity {
     }
 
     private void writeFile(File f, String content) {
-        try (FileOutputStream fos = new FileOutputStream(f)) {
+        try {
+            if (f.getParentFile() != null) f.getParentFile().mkdirs();
+            FileOutputStream fos = new FileOutputStream(f);
             fos.write(content.getBytes("UTF-8"));
-        } catch (Exception e) { logOutput("Write failed: " + e.getMessage()); }
+            fos.close();
+            if (f.getName().endsWith(".sh")) f.setExecutable(true, false);
+        } catch (Exception e) {
+            logOutput("Write failed: " + e.getMessage());
+        }
     }
 }

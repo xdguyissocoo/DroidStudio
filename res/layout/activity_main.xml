@@ -72,6 +72,18 @@
             android:gravity="center"
             android:padding="6dp"
             android:background="@color/vscode_tab_inactive_bg" />
+
+        <TextView
+            android:id="@+id/tab_terminal"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Terminal"
+            android:textColor="@color/vscode_tab_inactive_fg"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:padding="6dp"
+            android:background="@color/vscode_tab_inactive_bg" />
     </LinearLayout>
 
     <!-- Main horizontal: sidebar + editor/preview -->
@@ -114,6 +126,18 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
+                    <TextView
+                        android:id="@+id/line_numbers"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:minWidth="44dp"
+                        android:background="@color/vscode_gutter_bg"
+                        android:textColor="@color/vscode_line_number_fg"
+                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:padding="8dp"
+                        android:gravity="top|end" />
+
                     <EditText
                         android:id="@+id/code_editor"
                         android:layout_width="0dp"
@@ -127,18 +151,6 @@
                         android:gravity="top"
                         android:inputType="textMultiLine"
                         android:imeOptions="flagNoExtractUi" />
-
-                    <TextView
-                        android:id="@+id/line_numbers"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:minWidth="48dp"
-                        android:background="@color/vscode_gutter_bg"
-                        android:textColor="@color/vscode_line_number_fg"
-                        android:textSize="14sp"
-                        android:fontFamily="monospace"
-                        android:padding="8dp"
-                        android:gravity="top|end" />
                 </LinearLayout>
             </ScrollView>
 
@@ -149,6 +161,59 @@
                 android:layout_height="match_parent"
                 android:visibility="gone"
                 android:background="#FFFFFF" />
+
+            <!-- Embedded Linux terminal -->
+            <LinearLayout
+                android:id="@+id/terminal_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:background="#121212"
+                android:visibility="gone">
+
+                <ScrollView
+                    android:id="@+id/terminal_scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+
+                    <TextView
+                        android:id="@+id/tv_terminal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="#D4D4D4"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:padding="8dp" />
+                </ScrollView>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:background="#252526"
+                    android:padding="4dp">
+
+                    <EditText
+                        android:id="@+id/et_terminal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:hint="Linux command (help, ls, build ...)"
+                        android:textColor="#D4D4D4"
+                        android:textColorHint="#858585"
+                        android:textSize="13sp"
+                        android:fontFamily="monospace"
+                        android:singleLine="true"
+                        android:inputType="text" />
+
+                    <Button
+                        android:id="@+id/btn_term_run"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Run" />
+                </LinearLayout>
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 
@@ -197,6 +262,13 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Build APK" />
+
+        <Button
+            android:id="@+id/btn_install"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Install" />
     </LinearLayout>
 
 </LinearLayout>

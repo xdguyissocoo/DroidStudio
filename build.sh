@@ -18,6 +18,7 @@ aapt2 link \
   --java "$BUILD/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 33 \
+  -A "$ROOT/assets" \
   -o "$BUILD/base.apk" \
   "$BUILD/res.zip"
 
@@ -33,6 +34,9 @@ find "$BUILD/classes" -name '*.class' > "$BUILD/classes.txt"
 d8 --lib "$AJAR" --min-api 24 --output "$BUILD/dex" @"$BUILD/classes.txt"
 
 (cd "$BUILD/dex" && zip -q -X "$BUILD/base.apk" classes.dex)
+if [ -d "$ROOT/lib/arm64-v8a" ]; then
+  (cd "$ROOT/lib" && zip -q -r -X "$BUILD/base.apk" arm64-v8a)
+fi
 
 echo "5/6 sign"
 mkdir -p "$ROOT/keystore"
